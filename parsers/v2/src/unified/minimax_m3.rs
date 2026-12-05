@@ -607,6 +607,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn batch_native_call_end_accepts_only_complete_bare_or_wrapped_calls() {
+        let bare = format!("{FUNCTION_START} name=\"x\">{NS}<x>v{NS}</x>{FUNCTION_END}");
+        assert_eq!(batch_native_call_end(&bare), Some(bare.len()));
+
+        let wrapped = format!("{BLOCK_START}{bare}{BLOCK_END}");
+        assert_eq!(batch_native_call_end(&wrapped), Some(wrapped.len()));
+
+        let rejected = [
+            "",
+            "ordinary prose",
+            "<invoke name=\"x\">value</invoke>",
+            &format!("{FUNCTION_START} name=\"\">{NS}</invoke>"),
+            &format!("{FUNCTION_START} name=\"x\">{NS}<x>v{NS}</y>{FUNCTION_END}"),
+            &format!(".{bare}"),
+        ];
+        for input in rejected {
+            assert_eq!(batch_native_call_end(input), None, "{input:?}");
+        }
+    }
+
+    #[test]
     fn boundary_work_is_linear_for_long_headers_and_values() {
         for size in [1_024, 8_192] {
             let name = "n".repeat(size);
