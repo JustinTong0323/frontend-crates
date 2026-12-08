@@ -180,7 +180,7 @@ jobs:
       - name: Rust checks
         id: rust
         if: ${{ needs.prepare.outputs.rust != 'false' }}
-        run: ci/rust.sh
+        run: ci/rust.sh ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || '' }}
 
       - name: Retain executed capture comparisons
         if: ${{ needs.prepare.outputs.rust != 'false' && !cancelled() && steps.rust.outputs.capture_report_directory != '' }}
@@ -529,3 +529,26 @@ jobs:
         env:
           ARTIFACT_ID: ${{ steps.publication.outputs.artifact-id }}
         run: python3 conformance/utils/src/ci_publication_finalize.py announce --artifact-id "$ARTIFACT_ID"
+
+  report-nightly-failure:
+    needs: [prepare, structural-tag-compat, bazel-rust, rust, pages-build, conformance-fixtures, conformance-check, conformance-table, deploy-pages, finalize-publication]
+    if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the nightly failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Nightly CI failed on main'
+          body=$(printf 'The scheduled CI run failed on main: %s\n\nOwner: @keivenchang' "$RUN_URL")
+          issue_number=$(gh api --paginate "repos/${GH_REPO}/issues?state=open&per_page=100" \
+            --jq '.[] | select(.title == "Nightly CI failed on main") | select(.pull_request == null) | .number' | head -n 1)
+          if [[ -n "$issue_number" ]]; then
+            gh api --method POST "repos/${GH_REPO}/issues/${issue_number}/comments" -f body="$body"
+          else
+            gh api --method POST "repos/${GH_REPO}/issues" -f title="$title" -f body="$body"
+          fi
