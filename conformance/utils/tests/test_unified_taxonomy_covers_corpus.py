@@ -2821,7 +2821,7 @@ def _assert_input_carries_events(family: str, scenario: str, case: dict) -> None
                     if value == "null" and matches_schema(None, schema, parameters):
                         candidate["arguments"][key] = None
                     elif (not matches_schema(value, schema, parameters)
-                          or (G.unified_grammar_family(family) in ("qwen3", "beam") and scenario in {
+                          or (G.unified_grammar_family(family) in ("qwen3", "beam", "solar_open2") and scenario in {
                               "schema_integer_const_ambiguous", "schema_object_const_union",
                               "schema_type_array_string_integer",
                           }) or (family == "minimax_m3" and scenario in {

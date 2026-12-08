@@ -164,9 +164,13 @@ def schema_arguments(family: str, case: dict[str, Any]) -> dict[str, Any]:
     # Beam's typing follows the model builder's reference: a union's branch types are
     # admitted together, so text that parses as the typed branch is that type.
     beam = family == "beam"
+    # Solar Open2 types values with the same shared converter as Qwen. Its supplier
+    # vLLM parser keeps the first non-null type instead (a string here); Solar follows
+    # the shared converter so every one of its schema cases types values one way.
+    solar = family == "solar_open2"
     json_union = case["name"] in {"integer_const_ambiguous", "object_const_union"}
-    if ((qwen or beam or family in ("minimax_m2", "minimax_m3")) and json_union
-            or (qwen or beam) and case["name"] == "type_array_string_integer"):
+    if ((qwen or beam or solar or family in ("minimax_m2", "minimax_m3")) and json_union
+            or (qwen or beam or solar) and case["name"] == "type_array_string_integer"):
         return {"value": json.loads(case["raw"])}
     return {"value": copy.deepcopy(case["value"])}
 
