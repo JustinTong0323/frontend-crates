@@ -64,6 +64,7 @@ pub mod minimax_m3;
 pub mod mistral;
 pub mod muse_glimmer;
 pub mod muse_spark;
+mod nemotron_shortcut;
 pub mod qwen3;
 mod shared_input;
 #[cfg(test)]
@@ -373,6 +374,7 @@ unified_registry! {
     "hermes" => hermes::hermes_unified,
     "qwen3" | "qwen3_coder" => qwen3::qwen3_unified,
     "nemotron_v3" | "nemotron3" => qwen3::nemotron_v3_unified,
+    "nemotron_shortcut" => nemotron_shortcut::nemotron_shortcut_unified,
     "minimax_m3" | "minimax-m3" => minimax_m3::minimax_m3_unified,
     "muse_glimmer" => muse_glimmer::muse_glimmer_unified,
     "muse_spark" | "muse_spark_open" => muse_spark::muse_spark_unified,
