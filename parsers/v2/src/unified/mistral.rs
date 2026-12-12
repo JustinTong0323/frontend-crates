@@ -372,23 +372,24 @@ mod tests {
     fn default_completion_tracks_open_mistral_headers() {
         use crate::unified::NativeToolCompletion;
         for prefix in ["", "[TOOL_CALLS]f[ARGS]{}"] {
-            for tail in ["", "g", "g[CALL_ID]abc", "g[ARGS]", "g[ARGS]{"] {
-                for eos in [false, true] {
-                    let mut parser = mistral_unified(&[]);
-                    parser.push(&format!("{prefix}[TOOL_CALLS]{tail}")).unwrap();
-                    assert!(parser.has_pending_native_tool_call(), "{tail}");
-                    if tail.is_empty() {
-                        if eos {
-                            parser.finish_at_eos().unwrap();
-                        } else {
-                            parser.finish().unwrap();
-                        }
-                        assert_eq!(
-                            parser.native_tool_completion(),
-                            Some(NativeToolCompletion::IncompleteCall)
-                        );
-                    }
+            for tail in ["g", "g[CALL_ID]abc", "g[ARGS]", "g[ARGS]{"] {
+                let mut parser = mistral_unified(&[]);
+                parser.push(&format!("{prefix}[TOOL_CALLS]{tail}")).unwrap();
+                assert!(parser.has_pending_native_tool_call(), "{tail}");
+            }
+            for eos in [false, true] {
+                let mut parser = mistral_unified(&[]);
+                parser.push(&format!("{prefix}[TOOL_CALLS]")).unwrap();
+                assert!(parser.has_pending_native_tool_call());
+                if eos {
+                    parser.finish_at_eos().unwrap();
+                } else {
+                    parser.finish().unwrap();
                 }
+                assert_eq!(
+                    parser.native_tool_completion(),
+                    Some(NativeToolCompletion::IncompleteCall)
+                );
             }
         }
     }

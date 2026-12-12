@@ -998,11 +998,83 @@ mod reject_tests {
                         assert!(result.unwrap().events.is_empty());
                         assert_eq!(parser.reset(), "");
                     } else {
-                        assert!(result.unwrap_err().is::<MalformedToolCall>());
+                        let error = result.unwrap_err();
+                        assert_eq!(
+                            error.downcast_ref::<MalformedToolCall>().unwrap().reason,
+                            "unexpected text in tool-call block"
+                        );
                         assert_eq!(parser.reset(), input);
                     }
                     assert!(out.events.is_empty());
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn reject_allows_whitespace_in_a_block_after_a_tool_separator() {
+        let input = "ok\n\n<｜DSML｜tool_calls>\n</｜DSML｜tool_calls>";
+        for width in [1, 3, 7, usize::MAX] {
+            let mut parser = parser("deepseek_v4");
+            let mut out = UnifiedParserOutput::default();
+            feed(parser.as_mut(), input, width, &mut out).unwrap();
+            out.append(&mut parser.finish().unwrap());
+            assert_eq!(
+                assemble(&out.events),
+                [UnifiedEvent::Text { text: "ok".into() }]
+            );
+            assert_eq!(parser.reset(), "");
+        }
+    }
+
+    #[test]
+    fn reject_reports_stray_text_after_a_completed_invocation() {
+        let input = "<tool_call><function=get_weather><parameter=city>Paris</parameter></function>\ntrailing</tool_call>";
+        for width in [1, 3, 7, usize::MAX] {
+            let mut parser = parser("qwen3_coder");
+            let mut out = UnifiedParserOutput::default();
+            let error = feed(parser.as_mut(), input, width, &mut out).unwrap_err();
+            assert_eq!(
+                error.downcast_ref::<MalformedToolCall>().unwrap().reason,
+                "unexpected text in tool-call block"
+            );
+            assert_eq!(assemble(&out.events).len(), 1);
+            assert_eq!(parser.reset(), "\ntrailing</tool_call>");
+        }
+    }
+
+    #[test]
+    fn reject_malformed_json_bodies_before_completion() {
+        for (family, input) in [
+            (
+                "mistral_4",
+                r#"[TOOL_CALLS]f[ARGS]{"x": [TOOL_CALLS]g[ARGS]{"y": "2"}"#,
+            ),
+            (
+                "kimi_k2",
+                r#"<|tool_calls_section_begin|><|tool_call_begin|>functions.get_weather:0<|tool_call_argument_begin|>{"city": }<|tool_call_end|><|tool_calls_section_end|>"#,
+            ),
+            (
+                "hermes",
+                r#"<tool_call>{"name":"get_weather","arguments":{"city": }}</tool_call>"#,
+            ),
+        ] {
+            for width in [1, 3, 7, usize::MAX] {
+                let mut parser = parser(family);
+                let mut out = UnifiedParserOutput::default();
+                let error = feed(parser.as_mut(), input, width, &mut out)
+                    .and_then(|()| parser.finish())
+                    .unwrap_err();
+                assert_eq!(
+                    error.downcast_ref::<MalformedToolCall>().unwrap().reason,
+                    "malformed tool-call body",
+                    "{family} width={width}"
+                );
+                assert!(!out.events.iter().any(
+                    |event| matches!(event, UnifiedParserEvent::ToolCall(call) if call.complete)
+                ));
+                let recovered = parser.reset();
+                assert!(!recovered.is_empty() && input.starts_with(&recovered));
             }
         }
     }

@@ -1302,7 +1302,6 @@ pub(crate) trait InvokeBoundary: Send {
         false
     }
 
-    /// Whether this candidate includes its grammar's explicit call terminator.
     fn has_terminator(&self, invoke: &str, terminator: &str) -> bool {
         invoke.ends_with(terminator)
     }
@@ -3821,19 +3820,24 @@ impl<E: InvokeEmitter> WrappedBlockScanner<E> {
                     && !self.block_is_invoke()
                     && let Some((end_pos, end_len)) = self.closing_block_end(invoke_start)
                 {
-                    let held = self
-                        .spec
-                        .block_starts
-                        .iter()
-                        .find_map(|opener| self.uncommitted_block.strip_prefix(opener))
-                        .unwrap_or(&self.uncommitted_block);
-                    if self.policy.malformed == MalformedToolCallPolicy::Reject
-                        && (!held.trim().is_empty() || !self.buffer[..end_pos].trim().is_empty())
-                    {
-                        return Err(MalformedToolCall {
-                            reason: "tool-call block contains no invocation",
+                    if self.policy.malformed == MalformedToolCallPolicy::Reject {
+                        let held = self
+                            .tool_separator
+                            .as_ref()
+                            .and_then(|s| self.uncommitted_block.strip_prefix(s.separator))
+                            .unwrap_or(&self.uncommitted_block);
+                        let body = self
+                            .spec
+                            .block_starts
+                            .iter()
+                            .find_map(|opener| held.strip_prefix(opener))
+                            .unwrap_or(held);
+                        if !body.trim().is_empty() || !self.buffer[..end_pos].trim().is_empty() {
+                            return Err(MalformedToolCall {
+                                reason: "unexpected text in tool-call block",
+                            }
+                            .into());
                         }
-                        .into());
                     }
                     // Complete block fully closed: drop its markup and resume
                     // keeping natural text (inter-block / trailing). Any later

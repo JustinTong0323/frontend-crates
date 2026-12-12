@@ -19,6 +19,7 @@ use crate::tool_calling::scan::{
     WrappedBlockSpec,
 };
 use crate::tool_calling::traits::ToolCallDelta;
+use crate::unified::{MalformedToolCallPolicy, ToolCallPolicy};
 
 pub(crate) const TOOL_CALLS: &str = "[TOOL_CALLS]";
 pub(crate) const ARGS: &str = "[ARGS]";
@@ -419,10 +420,15 @@ fn first_json_value(body: &str) -> Option<&str> {
 /// valid, otherwise a minted one.
 #[derive(Default)]
 pub(crate) struct MistralEmitter {
+    malformed: MalformedToolCallPolicy,
     ids: Vec<Option<String>>,
 }
 
 impl InvokeEmitter for MistralEmitter {
+    fn configure(&mut self, policy: ToolCallPolicy) {
+        self.malformed = policy.malformed;
+    }
+
     fn parse_invoke(
         &mut self,
         invoke: &str,
@@ -434,7 +440,13 @@ impl InvokeEmitter for MistralEmitter {
         if name.is_empty() && body.is_empty() {
             return Ok(None);
         }
-        let body = first_json_value(body).unwrap_or(body);
+        let body = match first_json_value(body) {
+            Some(value) => value,
+            None if !body.is_empty() && self.malformed == MalformedToolCallPolicy::Reject => {
+                return Ok(None);
+            }
+            None => body,
+        };
         let id = if call_id.len() == TOOL_CALL_ID_LEN
             && call_id.chars().all(|ch| ch.is_ascii_alphanumeric())
         {
